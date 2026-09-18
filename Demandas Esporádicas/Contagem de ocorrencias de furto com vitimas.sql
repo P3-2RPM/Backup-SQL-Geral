@@ -44,7 +44,7 @@ oco_registros AS (
 SELECT 
     reg.ueop,
     COUNT(CASE WHEN vit.sinaliza_vitima IS NULL THEN 1 END) AS qtd_sem_vitima_0,
-    COUNT(CASE WHEN vit.sinaliza_vitima = 1    THEN 1 END) AS qtd_com_vitima_1,
+    COUNT(CASE WHEN vit.sinaliza_vitima >= 1    THEN 1 END) AS qtd_com_vitima_1,
     COUNT(*)                                               AS total_ocorrencias
 FROM oco_registros AS reg
 LEFT JOIN oco_vitimas AS vit 
