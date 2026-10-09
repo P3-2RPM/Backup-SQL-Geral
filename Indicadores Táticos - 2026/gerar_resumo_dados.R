@@ -19,16 +19,20 @@ if(!require(gtExtras)) install.packages("gtExtras")
 
 pasta_sigop <- "C:/Users/pmmg/Documents/Documentos Seção/Banco de Dados/sigop"
 pasta_tri   <- "C:/Users/pmmg/Documents/Documentos Seção/Banco de Dados/BD_indicador_tatico/publicacao_2026"
+hoje <- Sys.Date()
 
 ############################################### 
 # 2. CRIACAO DA BASE PELO SIGOP
 ############################################### 
+# Lista de auditoria forçada
+reds_auditoria_tm <- c("2026-025039762-001", "2026-030606537-001")
+
 
 df_2026 <- read.csv2(file.path(pasta_sigop, "sigop_BO_2026.csv")) %>%
-  filter(MES_NUMERICO > 4) %>%
+  filter(MES_NUMERICO > 5) %>%
   filter(substr(CODIGO_UNID_REGISTRO_NIVEL_4, 1, 1) != "C") %>%
   filter(IMV_TOTAL > 0 | ICVPE_TOTAL > 0 | ICVPA_TOTAL > 0) %>%
-  # já retirando os registros de extorsão aqui, já que não valem pros nossos indicadores
+  # já retirando os registros de extorsão aqui, já que não valem pros indicadores
   filter(CODIGO_NATUREZA_PRINCIPAL != "C01158") %>%
   
   mutate(
@@ -41,9 +45,10 @@ df_2026 <- read.csv2(file.path(pasta_sigop, "sigop_BO_2026.csv")) %>%
          CODIGO_NATUREZA_PRINCIPAL, QTDE_PRISAO, IMV_TOTAL, ICVPE_TOTAL, ICVPA_TOTAL) %>%
   
   mutate(FLAG_TM = case_when(
-    str_detect(UNID_REGISTRO_NIVEL_7, "TM") & !str_detect(UNID_REGISTRO_NIVEL_7, "TRAN") ~ 1,
-    TRUE ~ 0
-  ))
+    (str_detect(UNID_REGISTRO_NIVEL_7, "TM") & !str_detect(UNID_REGISTRO_NIVEL_7, "TRAN")) |
+    NUMERO_REDS %in% reds_auditoria_tm ~ 1,
+    TRUE ~ 0)
+    )
 
 ############################################### 
 # 3. TABELA RESUMO DE INDICADORES POR UEOP
@@ -56,7 +61,7 @@ tabela_resumo_indicadores <- df_2026 %>%
     # 1. CONTAGEM DE REDS (Apenas se a comunicação for em até 8 horas após o fato)
     REDS_IMV   = sum(IMV_TOTAL > 0 & DATA_HORA_COMUNICACAO <= (DATA_HORA_FATO + hours(8)), na.rm = TRUE),
     REDS_ICVPE = sum(ICVPE_TOTAL > 0 & DATA_HORA_COMUNICACAO <= (DATA_HORA_FATO + hours(8)), na.rm = TRUE),
-    REDS_ICVPA = sum(ICVPA_TOTAL > 0 & DATA_HORA_COMUNICACAO <= (DATA_HORA_FATO + hours(8)) & na.rm = TRUE),
+    REDS_ICVPA = sum(ICVPA_TOTAL > 0 & DATA_HORA_COMUNICACAO <= (DATA_HORA_FATO + hours(8)), na.rm = TRUE),
     
     # 2. SOMA DE PRISÕES DO TM (Livre do limite de 8h, conta tudo que for TM e Indicador > 0)
     PRISOES_TM_IMV   = sum(ifelse(IMV_TOTAL > 0 & FLAG_TM == 1, QTDE_PRISAO, 0), na.rm = TRUE),
@@ -82,11 +87,14 @@ message("Processando a base de prisões PRISAO_A05.csv...")
 # 4.1 Carregar a base de prisões a05
 df_prisao_a05 <- read.csv2(file.path(pasta_tri, "PRISAO_A05.csv"))
 
+
 # 4.2 Tratar a base: criar UEOp, Flag_TM
 df_prisao_tratada <- df_prisao_a05 %>%
   # Criação da FLAG_TM
   mutate(FLAG_TM = case_when(
     str_detect(unidade_registro, "TM") & !str_detect(unidade_registro, "TRAN") ~ 1,
+    # Auditoria
+    numero_reds %in% reds_auditoria_tm ~ 1,
     TRUE ~ 0
   )) %>%
   
@@ -142,3 +150,9 @@ nome_consolidado <- paste0("Painel_Consolidado_Indicadores_TM_", format(hoje, "%
 write.csv2(tabela_final_consolidada, file.path(pasta_tri, nome_consolidado), row.names = FALSE)
 
 message(paste("Terminado! Painel consolidado salvo em:", nome_consolidado))
+
+############################################### 
+# 6. FASE DE ENCERRAMENTO (Limpeza)
+############################################### 
+
+rm(list = ls())
