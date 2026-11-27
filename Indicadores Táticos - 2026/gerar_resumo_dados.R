@@ -25,30 +25,38 @@ hoje <- Sys.Date()
 # 2. CRIACAO DA BASE PELO SIGOP
 ############################################### 
 # Lista de auditoria forçada
-reds_auditoria_tm <- c("2026-025039762-001", "2026-030606537-001")
-
+reds_auditoria_tm <- c("2026-025039762-001", "2026-030606537-001", "2026-048490649-001")
 
 df_2026 <- read.csv2(file.path(pasta_sigop, "sigop_BO_2026.csv")) %>%
+  # retirar os registros até maio
   filter(MES_NUMERICO > 5) %>%
+  # retirar os registros feitos pela Polícia Civil
   filter(substr(CODIGO_UNID_REGISTRO_NIVEL_4, 1, 1) != "C") %>%
+  # retirar os registros que indiquem algum indicador
   filter(IMV_TOTAL > 0 | ICVPE_TOTAL > 0 | ICVPA_TOTAL > 0) %>%
-  # já retirando os registros de extorsão aqui, já que não valem pros indicadores
+  # retirando os registros de extorsão aqui, já que não valem pros indicadores
   filter(CODIGO_NATUREZA_PRINCIPAL != "C01158") %>%
   
   mutate(
     DATA_HORA_COMUNICACAO = dmy_hms(DATA_HORA_COMUNICACAO),
-    DATA_HORA_FATO = dmy_hms(paste(DATA_FATO, HORARIO_FATO))
+    DATA_HORA_FATO        = dmy_hms(paste(DATA_FATO, HORARIO_FATO))
   ) %>%
   
   select(NUMERO_REDS, UNID_AREA_NIVEL_4, UNID_AREA_NIVEL_5, UNID_REGISTRO_NIVEL_7, 
          MES_NUMERICO, ANO_FATO, DATA_HORA_FATO, DATA_HORA_COMUNICACAO,
          CODIGO_NATUREZA_PRINCIPAL, QTDE_PRISAO, IMV_TOTAL, ICVPE_TOTAL, ICVPA_TOTAL) %>%
   
-  mutate(FLAG_TM = case_when(
-    (str_detect(UNID_REGISTRO_NIVEL_7, "TM") & !str_detect(UNID_REGISTRO_NIVEL_7, "TRAN")) |
-    NUMERO_REDS %in% reds_auditoria_tm ~ 1,
-    TRUE ~ 0)
+  mutate(
+    # Ajuste pontual de auditoria na quantidade de prisões
+    QTDE_PRISAO = if_else(NUMERO_REDS == "2026-048490649-001", 2, QTDE_PRISAO),
+    
+    # Flag de Tático Móvel
+    FLAG_TM = case_when(
+      (str_detect(UNID_REGISTRO_NIVEL_7, "TM") & !str_detect(UNID_REGISTRO_NIVEL_7, "TRAN")) |
+        NUMERO_REDS %in% reds_auditoria_tm ~ 1,
+      TRUE ~ 0
     )
+  )
 
 ############################################### 
 # 3. TABELA RESUMO DE INDICADORES POR UEOP
